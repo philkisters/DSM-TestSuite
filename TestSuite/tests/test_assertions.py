@@ -114,3 +114,37 @@ def test_valid_network_requests_images_even_when_neighbors_are_wrong():
         asyncio.run(ValidNetwork(timeout=0).execute(ctx))
 
     proxy.send_list_images_message.assert_awaited_once_with("peer")
+
+
+@pytest.mark.parametrize("missing_peer", ["b", "d", "a", None])
+def test_valid_network_checks_replica_owners(missing_peer):
+    proxy = create_autospec(ProxyClient, instance=True)
+    model = ChordModel(replication_factor=3)
+    for peer in ("a", "b", "c", "d"):
+        model.join(peer)
+    model.store_image("image-0")
+
+    async def get_neighbors(peer):
+        return SimpleNamespace(
+            code=MessageCode.GET_NEIGHBORS_RESPONSE,
+            content={
+                "successor": {"peer_id": model.successor(peer)},
+                "predecessor": {"peer_id": model.predecessor(peer)},
+            },
+        )
+
+    async def list_images(peer):
+        images = ["image-0"] if peer in {"a", "b", "d"} and peer != missing_peer else []
+        return SimpleNamespace(code=MessageCode.LIST_IMAGE_RESPONSE, content={"images": images})
+
+    proxy.send_get_neighborsmessage.side_effect = get_neighbors
+    proxy.send_list_images_message.side_effect = list_images
+    ctx = StepContext(
+        "network", create_autospec(OrchestratorClient, instance=True), proxy,
+        check_images=True, model=model,
+    )
+    if missing_peer is None:
+        asyncio.run(ValidNetwork(timeout=0).execute(ctx))
+    else:
+        with pytest.raises(AssertionFailed, match="missing.*image-0"):
+            asyncio.run(ValidNetwork(timeout=0).execute(ctx))

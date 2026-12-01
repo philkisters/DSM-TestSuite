@@ -34,6 +34,12 @@ protocols:
 replication-factor: 3
 ```
 
+With `check_images: true`, `valid-network` checks the image list of every peer
+against all replica keys. Replica level 1 uses the image ID's SHA-256 digest;
+each subsequent level hashes the previous digest. Multiple levels may belong
+to the same peer. An image is lost on an ungraceful stop only if that peer held
+all of its expected copies.
+
 Missing versions and incompatible version/factor combinations are rejected when
 the challenge is loaded.
 

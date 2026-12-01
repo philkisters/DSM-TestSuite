@@ -1,0 +1,120 @@
+name: no-more-losing-images
+protocols:
+  peer: v4
+  orchestrator: v2
+description: Start a network of 10 peers and distribute multiple images among them. Then one after another just fails without saying goodbye, will the last peer retrieve all images in time? Or will the replication fail and images will be lost?
+archived: false
+check_images: true
+check_fingers: true
+replications: 3
+
+steps:
+  - action: setup-network
+    peer-names: [anna, bert, clara, david, emma, frank, gina, henry, isabel, jack]
+    timeout: 2
+  - assert: message-sent
+    from: bert
+    to: anna
+    code: 1
+    timeout: 10
+  - assert: valid-network
+    timeout: 120
+  - action: put-images
+    peer-name: anna
+    images:
+      - image-0.png
+      - image-1.png
+      - image-2.png
+      - image-3.png
+      - image-4.png
+      - image-5.png
+      - image-6.png
+      - image-7.png
+      - image-8.png
+      - image-9.png
+  - action: put-images
+    peer-name: bert
+    images:
+      - image-10.png
+      - image-11.png
+      - image-12.png
+      - image-13.png
+      - image-14.png
+      - image-15.png
+      - image-16.png
+      - image-17.png
+      - image-18.png
+      - image-19.png
+  - action: put-images
+    peer-name: clara
+    images:
+      - image-20.png
+      - image-21.png
+      - image-22.png
+      - image-23.png
+      - image-24.png
+      - image-25.png
+      - image-26.png
+      - image-27.png
+      - image-28.png
+      - image-29.png
+  - action: put-images
+    peer-name: david
+    images:
+      - image-30.png
+      - image-31.png
+      - image-32.png
+      - image-33.png
+      - image-34.png
+      - image-35.png
+      - image-36.png
+      - image-37.png
+      - image-38.png
+      - image-39.png
+  - action: put-images
+    peer-name: emma
+    images:
+      - image-40.png
+      - image-41.png
+      - image-42.png
+      - image-43.png
+      - image-44.png
+      - image-45.png
+      - image-46.png
+      - image-47.png
+      - image-48.png
+      - image-49.png
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: gina
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: frank
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: bert
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: jack
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: emma
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: henry
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: isabel
+  - assert: valid-network
+    timeout: 120
+  - action: stop-peer
+    peer-name: anna
+  - assert: valid-network
+    timeout: 120

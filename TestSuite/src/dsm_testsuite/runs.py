@@ -13,6 +13,7 @@ from .db import Engine, insert_run, update_run, update_run_peers, save_assertion
 from .clients import ClientError, OrchestratorClient, ProxyClient
 from .config import settings
 from .executor import execute_scenario
+from .model import ChordModel
 from .scenario import Scenario
 from .schemas import Run, RunEvent, RunStatus
 from .steps import StepContext
@@ -146,6 +147,7 @@ class RunManager:
                     ),
                     check_fingers=scenario.check_fingers,
                     check_images=scenario.check_images,
+                    model=ChordModel(replication_factor=scenario.replication_factor or 1),
                 )
                 try:
                     status = await execute_scenario(scenario, ctx, report)

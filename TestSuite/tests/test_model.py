@@ -102,3 +102,42 @@ def test_stopping_peer_loses_only_its_images(monkeypatch):
     m.stop("a")
     m.join("a")
     assert m.images("a") == []
+
+
+def test_replicated_images_follow_each_hash_and_survive_peer_failure():
+    m = ChordModel(replication_factor=3)
+    for peer in ("a", "b", "c", "d"):
+        m.join(peer)
+    m.store_image("image-1")
+
+    # The first hash belongs to d; both subsequent hashes belong to a.
+    assert {peer: m.images(peer) for peer in ("a", "b", "c", "d")} == {
+        "a": ["image-1"], "b": [], "c": [], "d": ["image-1"]
+    }
+
+    m.stop("d")
+    assert any(m.images(peer) == ["image-1"] for peer in m.names())
+    for peer in list(m.names()):
+        m.stop(peer)
+    m.join("a")
+    assert m.images("a") == []
+
+
+def test_each_replication_level_has_its_own_hash():
+    m = ChordModel(replication_factor=3)
+    for peer in ("a", "b", "c", "d"):
+        m.join(peer)
+    m.store_image("image-0")
+    assert {peer: m.images(peer) for peer in ("a", "b", "c", "d")} == {
+        "a": ["image-0"], "b": ["image-0"], "c": [], "d": ["image-0"]
+    }
+
+
+def test_replicas_on_one_peer_are_lost_together():
+    m = ChordModel(replication_factor=3)
+    m.join("a")
+    m.store_image("image-1")
+    assert m.images("a") == ["image-1"]
+    m.stop("a")
+    m.join("a")
+    assert m.images("a") == []

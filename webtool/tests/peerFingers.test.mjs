@@ -16,7 +16,7 @@ registerHooks({
     return nextResolve(specifier, context)
   },
   load(url, context, nextLoad) {
-    if (url.endsWith('/Network/ImageModal.vue') || url.endsWith('/Network/PeerDetails.vue') || url.endsWith('/Util/HashHint.vue')) {
+    if (url.endsWith('/Network/ImageModal.vue') || url.endsWith('/Network/PeerDetails.vue') || url.endsWith('/Util/HashHint.vue') || url.endsWith('/Util/HashChecker.vue')) {
       const source = readFileSync(new URL(url), 'utf8')
       const script = compileScript(parse(source).descriptor, { id: url }).content
       return {
@@ -42,6 +42,7 @@ const { readPngAsBase64 } = await import('../app/utils/png.ts')
 const { default: ImageModal } = await import('../app/components/Network/ImageModal.vue')
 const { default: PeerDetails } = await import('../app/components/Network/PeerDetails.vue')
 const { default: HashHint } = await import('../app/components/Util/HashHint.vue')
+const { default: HashChecker } = await import('../app/components/Util/HashChecker.vue')
 const { effectScope, reactive, ref } = await import('vue')
 const envelope = {
   sender: { network_id: 'network', peer_id: 'peer-a' },
@@ -329,6 +330,28 @@ test('shows the chained hash and responsible peer for every replica', () => {
     assert.ok(['peer-a', 'peer-b', 'peer-c'].includes(route.peerId))
   }
   scope.stop()
+})
+
+test('hash checker updates replica hashes and rejects invalid factors', () => {
+  const checker = HashChecker.setup({}, { expose() {} })
+  checker.id.value = 'image-0.png'
+  const first = createHash('sha256').update('image-0.png').digest()
+  const second = createHash('sha256').update(first).digest()
+  const third = createHash('sha256').update(second).digest()
+  assert.deepEqual(checker.hashes.value, [first.toString('hex')])
+
+  checker.replicationFactor.value = 3
+  assert.deepEqual(checker.hashes.value, [first, second, third].map(digest => digest.toString('hex')))
+  checker.id.value = 'another-id'
+  assert.equal(checker.hashes.value[0], createHash('sha256').update('another-id').digest('hex'))
+
+  for (const invalid of ['', 0, -1, 1.5]) {
+    checker.replicationFactor.value = invalid
+    assert.equal(checker.replicationValid.value, false)
+    assert.deepEqual(checker.hashes.value, [])
+  }
+  checker.replicationFactor.value = 1
+  assert.equal(checker.hashes.value.length, 1)
 })
 
 test('multi upload assigns peers, sends sequentially and resumes after a failure', async (t) => {

@@ -1,5 +1,6 @@
 """Expected state of the Chord ring, derived from the actions a scenario has performed."""
 from bisect import bisect_left
+from hashlib import sha256
 
 from dsm_protocol import hash_id
 
@@ -8,7 +9,10 @@ ID_SPACE = 1 << ID_BITS
 
 
 class ChordModel:
-    def __init__(self) -> None:
+    def __init__(self, replication_factor: int = 1) -> None:
+        if replication_factor < 1:
+            raise ValueError("replication_factor must be positive")
+        self.replication_factor = replication_factor
         # Sorted by (hash, name), the same order as `Identity.ring_key`.
         self._ring: list[tuple[int, str]] = []
         self._images: set[str] = set()
@@ -23,9 +27,10 @@ class ChordModel:
             self._ring.sort()
 
     def stop(self, name: str) -> None:
-        """Remove a peer and the images lost with it."""
+        """Remove a peer and images for which it held every replica."""
         if name in self:
-            self._images.difference_update(self.images(name))
+            lost = {image for image in self._images if self._image_owners(image) == {name}}
+            self._images.difference_update(lost)
         self.leave(name)
 
     def leave(self, name: str) -> None:
@@ -59,10 +64,15 @@ class ChordModel:
         return [self.successor_of_key(base + (1 << i)) for i in range(ID_BITS)]
 
     def images(self, name: str) -> list[str]:
-        """Return images assigned to the peer by the current ring."""
-        index = self._index(name)
-        return sorted(
-            image
-            for image in self._images
-            if bisect_left(self._ring, (hash_id(image), image)) % len(self._ring) == index
-        )
+        """Return images assigned to the peer by any replica key."""
+        self._index(name)
+        return sorted(image for image in self._images if name in self._image_owners(image))
+
+    def _image_owners(self, image: str) -> set[str]:
+        key = hash_id(image)
+        owners = set()
+        for _ in range(self.replication_factor):
+            index = bisect_left(self._ring, (key, image)) % len(self._ring)
+            owners.add(self._ring[index][1])
+            key = int.from_bytes(sha256(key.to_bytes(ID_BITS // 8, "big")).digest(), "big")
+        return owners

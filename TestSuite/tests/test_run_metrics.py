@@ -70,7 +70,7 @@ def test_scenario_image_and_finger_checks_are_passed_to_step_context(monkeypatch
     observed_flags = []
 
     async def execute_scenario(scenario, ctx, report):
-        observed_flags.append((ctx.check_fingers, ctx.check_images))
+        observed_flags.append((ctx.check_fingers, ctx.check_images, ctx.model.replication_factor))
         return RunStatus.PASSED
 
     monkeypatch.setattr(runs, "execute_scenario", execute_scenario)
@@ -78,7 +78,8 @@ def test_scenario_image_and_finger_checks_are_passed_to_step_context(monkeypatch
     run = Run(group_id=1, challenge_id=1, network_id="net-test")
     scenario = Scenario(
         name="test",
-        protocols={"peer": "v3", "orchestrator": "v1"},
+        protocols={"peer": "v4", "orchestrator": "v2"},
+        **{"replication-factor": 3},
         check_fingers=True,
         check_images=True,
         steps=[],
@@ -86,7 +87,7 @@ def test_scenario_image_and_finger_checks_are_passed_to_step_context(monkeypatch
 
     asyncio.run(manager._execute(run, scenario, "127.0.0.1"))
 
-    assert observed_flags == [(True, True)]
+    assert observed_flags == [(True, True, 3)]
 
 
 @pytest.mark.parametrize("scenario_crashes", [False, True])

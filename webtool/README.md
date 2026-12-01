@@ -84,6 +84,12 @@ Confirm to send the images sequentially and track acknowledgements in the
 progress bar. If an upload fails, retry resumes at the failed image.
 The selected files appear as a list, and the modal scrolls for large selections.
 
+## Hash checker
+
+The hash checker defaults to one hash. Set the replication factor to show a hash
+for each replica: level 1 hashes the UTF-8 ID, and each following level hashes
+the preceding SHA-256 digest.
+
 ## Production
 
 Build the application for production:
