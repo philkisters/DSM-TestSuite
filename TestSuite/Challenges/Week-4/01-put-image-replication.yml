@@ -1,6 +1,6 @@
 name: put-images-replicated
 protocols:
-  peer: v3
+  peer: v4
   orchestrator: v2
 description: Let's see if we can add the images to a peer in the network with three replications.
 archived: false

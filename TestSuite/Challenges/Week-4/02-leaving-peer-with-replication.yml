@@ -1,6 +1,6 @@
 name: leaving-peer-with-replication
 protocols:
-  peer: v3
+  peer: v4
   orchestrator: v2
 description: Let's see if we leave the network, that the replications are still maintained.
 archived: false
