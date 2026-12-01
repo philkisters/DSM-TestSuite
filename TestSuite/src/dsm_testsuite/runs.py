@@ -30,6 +30,8 @@ class RunManager:
         self.engine = engine
         self.tasks: set[asyncio.Task] = set()
         self.runs: dict[str, Run] = {}
+        self._run_tasks: dict[str, asyncio.Task] = {}
+        self._stop_requested: set[str] = set()
         self.events: dict[str, list[RunEvent]] = defaultdict(list)
         self.subscribers: dict[str, set[asyncio.Queue[RunEvent]]] = defaultdict(set)
         self._lock = Lock()
@@ -53,7 +55,29 @@ class RunManager:
             self.runs[run.id] = run
         task = asyncio.create_task(self._execute(run, scenario, vm_ip))
         self.tasks.add(task)
+        self._run_tasks[run.id] = task
         task.add_done_callback(self.tasks.discard)
+        return run
+
+    def stop(self, group_id: int, challenge_id: int) -> Run | None:
+        """Cancel the active run of a group/challenge; the executor's `finally` kills its peers."""
+        with self._lock:
+            run = next(
+                (
+                    r
+                    for r in self.runs.values()
+                    if r.group_id == group_id
+                    and r.challenge_id == challenge_id
+                    and r.status in {RunStatus.PENDING, RunStatus.RUNNING}
+                ),
+                None,
+            )
+            if run is None:
+                return None
+            self._stop_requested.add(run.id)
+        task = self._run_tasks.get(run.id)
+        if task is not None:
+            task.cancel()
         return run
 
     async def shutdown(self) -> None:
@@ -160,6 +184,13 @@ class RunManager:
                     logger.info("Run %s: counted %d peer messages", run.id, message_count)
                 except ClientError:
                     logger.exception("Could not fetch message count for run %s", run.id)
+        except asyncio.CancelledError:
+            if run.id not in self._stop_requested:
+                raise
+            self._set_status(run, RunStatus.ERROR)
+            await self._persist(
+                save_error, run.id, -1, "stop", {}, None, "Run stopped manually"
+            )
         except Exception:
             logger.exception("Run %s crashed", run.id)
             self._set_status(run, RunStatus.ERROR)
@@ -172,5 +203,7 @@ class RunManager:
     def _forget(self, run_id: str) -> None:
         """Drop a finished run from memory; the DB is the source of truth from here on."""
         self.runs.pop(run_id, None)
+        self._run_tasks.pop(run_id, None)
+        self._stop_requested.discard(run_id)
         self.events.pop(run_id, None)
         self.subscribers.pop(run_id, None)

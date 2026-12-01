@@ -13,6 +13,19 @@ export async function createRun(groupId: number, challengeId: number): Promise<R
   return RunApiSchema.parse(await response.json())
 }
 
+export async function stopRun(groupId: number, challengeId: number): Promise<Run> {
+  const response = await fetch('/testsuite/runs/stop', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ group_id: groupId, challenge_id: challengeId })
+  })
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(body?.detail ?? `Failed to stop run (${response.status})`)
+  }
+  return RunApiSchema.parse(await response.json())
+}
+
 export async function getRunAssertions(runId: string): Promise<RunEventResult[]> {
   const response = await fetch(`/testsuite/runs/${runId}/events`)
   if (!response.ok) {

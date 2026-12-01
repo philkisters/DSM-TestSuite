@@ -16,7 +16,10 @@
     </p>
     <USeparator class="my-4" />
     <div class="flex justify-center">
-      <UButton icon="lucide-play" @click="startRun">
+      <UButton v-if="runningRun" color="error" icon="lucide-square" :loading="stopping" @click="stopActiveRun">
+        Stop Challenge
+      </UButton>
+      <UButton v-else icon="lucide-play" @click="startRun">
         Start Challenge
       </UButton>
       <ChallengesStatus v-if="challengeResults" :status="challengeResults.groupResults.get(groupStore.activeGroup!.id)!.status" class="ml-4" size="xl"/>
@@ -102,7 +105,7 @@
 </template>
 <script setup lang="ts">
 import { getChallengeResults } from '~~/app/services/backend/challenge.service'
-import { createRun } from '~~/app/services/backend/run.service'
+import { createRun, stopRun } from '~~/app/services/backend/run.service'
 
 import type { Challenge, ChallengeResults } from '~~/shared/challenges'
 import type { Run } from '~~/shared/run'
@@ -119,6 +122,11 @@ const groupStore = useGroupStore()
 const challengeResults = ref<ChallengeResults | null>(null)
 
 const activeRun = ref<Run | null>(null)
+
+const stopping = ref(false)
+const runningRun = computed(() =>
+  challengeResults.value?.runResults.find(run => ['pending', 'running'].includes(run.status ?? ''))
+)
 
 const groupName = computed(() => (groupId: number) => groupStore.groups.find(group => group.id === groupId)?.name ?? 'Unknown')
 
@@ -162,6 +170,22 @@ function startRun() {
       toast.add({ color: 'error', title: 'Error', description: 'Failed to start run' })
       console.error('Failed to start run:', err)
     })
+}
+
+async function stopActiveRun() {
+  if (!groupStore.activeGroup) return
+  stopping.value = true
+  try {
+    const stopped = await stopRun(groupStore.activeGroup.id, challenge.id)
+    toast.add({ color: 'success', title: 'Run stopped' })
+    updateStatus(stopped.id, 'error')
+    setTimeout(() => refreshChallengeResults().catch(console.error), 1500)
+  } catch (err) {
+    toast.add({ color: 'error', title: 'Error', description: 'Failed to stop run' })
+    console.error('Failed to stop run:', err)
+  } finally {
+    stopping.value = false
+  }
 }
 
 function showRunDetails(run: Run) {

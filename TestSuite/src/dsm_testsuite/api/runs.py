@@ -8,7 +8,7 @@ from ..db import (
 from .helper import get_engine, get_run_manager
 from ..runs import ActiveRunExists
 from ..scenario import ChallengeNotFound, load_scenario
-from ..schemas import Run, RunCreate, RunStatus, RunAssertion, RunEvent, RunEventResult, RunError
+from ..schemas import Run, RunCreate, RunStop, RunStatus, RunAssertion, RunEvent, RunEventResult, RunError
 
 router = APIRouter(prefix="/runs", tags=["runs"])
 TERMINAL = {RunStatus.PASSED, RunStatus.FAILED, RunStatus.ERROR}
@@ -34,6 +34,14 @@ async def create_run(payload: RunCreate, request: Request) -> Run:
         return manager.create(group_id, group_name, vm_ip, challenge_id, scenario)
     except ActiveRunExists:
         raise HTTPException(409, f"Group '{group_name}' already has an active run")
+
+
+@router.post("/stop", response_model=Run, status_code=202)
+async def stop_run(payload: RunStop, request: Request) -> Run:
+    run = get_run_manager(request).stop(payload.group_id, payload.challenge_id)
+    if run is None:
+        raise HTTPException(404, "No active run for this group and challenge")
+    return run
 
 
 @router.get("", response_model=list[Run])

@@ -127,6 +127,11 @@ class RunCreate(BaseModel):
     challenge_id: int = Field(description="Challenge ID")
 
 
+class RunStop(BaseModel):
+    group_id: int = Field(description="Group ID")
+    challenge_id: int = Field(description="Challenge ID")
+
+
 class Run(BaseModel):
     """core.runs"""
 
