@@ -9,6 +9,8 @@ from .base import AssertionFailed, Step, StepContext
 from .registry import assertion
 
 from dsm_protocol import Message, MessageCode
+from ..clients import ProxyClient
+from ..model import ChordModel
 
 
 DEFAULT_POLL_INTERVAL = 1.0
@@ -100,9 +102,9 @@ def _error_text(message: Message) -> str:
     return str(message.content.get("message", ""))
 
 
-async def _check_neighbors(ctx: StepContext, peer: str, successor: str, predecessor: str) -> None:
+async def _check_neighbors(proxy: ProxyClient, peer: str, successor: str, predecessor: str) -> None:
     try:
-        response: Message = await ctx.proxy.send_get_neighborsmessage(peer)
+        response: Message = await proxy.send_get_neighborsmessage(peer)
     except Exception as exc:
         raise AssertionFailed(f"failed to send GetNeighborsMessage to {peer!r}: {exc!r}") from exc
 
@@ -148,9 +150,9 @@ def _ranges(indices: list[int]) -> str:
     return ", ".join(runs)
 
 
-async def _check_fingers(ctx: StepContext, peer: str, expected: list[str]) -> None:
+async def _check_fingers(proxy: ProxyClient, peer: str, expected: list[str]) -> None:
     try:
-        response: Message = await ctx.proxy.send_get_finger_message(peer)
+        response: Message = await proxy.send_get_finger_message(peer)
     except Exception as exc:
         raise AssertionFailed(f"failed to send GetFingersMessage to {peer!r}: {exc!r}") from exc
 
@@ -177,9 +179,9 @@ async def _check_fingers(ctx: StepContext, peer: str, expected: list[str]) -> No
             f"(indices {_ranges(bad)}); e.g. finger {first} should be {expected[first]!r}, got {actual[first]!r}"
         )
         
-async def _check_images(ctx: StepContext, peer: str, expected: list[str]) -> None:
+async def _check_images(proxy: ProxyClient, peer: str, expected: list[str]) -> None:
     try:
-        images = await _list_images(ctx, peer)
+        images = await _list_images(proxy, peer)
     except AssertionFailed as exc:
         raise AssertionFailed(f"failed to list images for {peer!r}: {exc!r}") from exc
 
@@ -192,9 +194,9 @@ async def _check_images(ctx: StepContext, peer: str, expected: list[str]) -> Non
             f"image list of {peer!r} is wrong: missing {missing}, unexpected {unexpected}"
         )
         
-async def _list_images(ctx: StepContext, peer: str) -> list[str]:
+async def _list_images(proxy: ProxyClient, peer: str) -> list[str]:
     try:
-        response: Message = await ctx.proxy.send_list_images_message(peer)
+        response: Message = await proxy.send_list_images_message(peer)
     except Exception as exc:
         raise AssertionFailed(f"failed to send ListImagesMessage to {peer!r}: {exc!r}") from exc
 
@@ -230,7 +232,7 @@ class Neighbors(_PeerStep, _TimeoutStep):
                 _model_peer(ctx, self.peer_name)
             successor = self.successor or ctx.model.successor(self.peer_name)
             predecessor = self.predecessor or ctx.model.predecessor(self.peer_name)
-            await _check_neighbors(ctx, self.peer_name, successor, predecessor)
+            await _check_neighbors(ctx.proxy, self.peer_name, successor, predecessor)
 
         await self.retry(check)
 
@@ -241,7 +243,7 @@ class FingerTable(_PeerStep, _TimeoutStep):
     async def execute(self, ctx: StepContext) -> None:
         async def check() -> None:
             _model_peer(ctx, self.peer_name)
-            await _check_fingers(ctx, self.peer_name, ctx.model.fingers(self.peer_name))
+            await _check_fingers(ctx.proxy, self.peer_name, ctx.model.fingers(self.peer_name))
 
         await self.retry(check)
         
@@ -251,7 +253,7 @@ class EmptyImages(_PeerStep):
 
     async def execute(self, ctx: StepContext) -> None:
         _model_peer(ctx, self.peer_name)
-        images = await _list_images(ctx, self.peer_name)
+        images = await _list_images(ctx.proxy, self.peer_name)
         if len(images) > 0:
             raise AssertionFailed(f"peer {self.peer_name!r} has images stored locally: {images}")
         
@@ -261,7 +263,7 @@ class ImageList(_PeerStep, _ImagesStep):
 
     async def execute(self, ctx: StepContext) -> None:
         _model_peer(ctx, self.peer_name)
-        images = await _list_images(ctx, self.peer_name)
+        images = await _list_images(ctx.proxy, self.peer_name)
         if not isinstance(images, list):
             raise AssertionFailed("The 'images' key should be a list")
         if set(images) != set(self.images):
@@ -277,29 +279,49 @@ class ValidNetwork(_TimeoutStep):
 
     async def execute(self, ctx: StepContext) -> None:
         async def check() -> None:
-            errors: list[str] = []
-            for peer in ctx.model.names():
-                peer_errors: list[str] = []
-                try:
-                    await _check_neighbors(ctx, peer, ctx.model.successor(peer), ctx.model.predecessor(peer))
-                except AssertionFailed as exc:
-                    peer_errors.append(str(exc))
-                if ctx.check_fingers:
-                    try:
-                        await _check_fingers(ctx, peer, ctx.model.fingers(peer))
-                    except AssertionFailed as exc:
-                        peer_errors.append(str(exc))
-                if ctx.check_images:
-                    try:
-                        await _check_images(ctx, peer, ctx.model.images(peer))
-                    except AssertionFailed as exc:
-                        peer_errors.append(str(exc))
-                if peer_errors:
-                    errors.append(" | ".join(peer_errors))
+            errors = await network_errors(
+                ctx.model,
+                ctx.proxy,
+                check_fingers=ctx.check_fingers,
+                check_images=ctx.check_images,
+            )
             if errors:
-                raise AssertionFailed(f"network is not valid ({len(errors)} peer(s) wrong): " + " | ".join(errors))
+                raise AssertionFailed(network_error_message(errors))
 
         await self.retry(check)
+
+
+async def network_errors(
+    model: ChordModel,
+    proxy: ProxyClient,
+    *,
+    check_fingers: bool,
+    check_images: bool,
+) -> list[str]:
+    errors: list[str] = []
+    for peer in model.names():
+        peer_errors: list[str] = []
+        try:
+            await _check_neighbors(proxy, peer, model.successor(peer), model.predecessor(peer))
+        except AssertionFailed as exc:
+            peer_errors.append(str(exc))
+        if check_fingers:
+            try:
+                await _check_fingers(proxy, peer, model.fingers(peer))
+            except AssertionFailed as exc:
+                peer_errors.append(str(exc))
+        if check_images:
+            try:
+                await _check_images(proxy, peer, model.images(peer))
+            except AssertionFailed as exc:
+                peer_errors.append(str(exc))
+        if peer_errors:
+            errors.append(" | ".join(peer_errors))
+    return errors
+
+
+def network_error_message(errors: list[str]) -> str:
+    return f"network is not valid ({len(errors)} peer(s) wrong): " + " | ".join(errors)
 
 
 class _MessageStep(Step):

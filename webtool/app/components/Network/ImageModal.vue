@@ -201,7 +201,7 @@
 </template>
 
 <script setup lang="ts">
-import { putPeerImage } from '~~/app/services/backend/proxy.service'
+import { putNetworkImage } from '~~/app/services/backend/network.service'
 import { hashId, replicationHashes, SHORT_HASH_LENGTH, shortHash } from '~/composables/useHash'
 import { readPngAsBase64 } from '~/utils/png'
 import type { TopologyPeer } from '~/composables/useNetworkTopology'
@@ -250,7 +250,8 @@ const canSubmit = computed(() => !!imageId.value.trim() && !!image.value && prev
 const missingPeer = computed(() => uploads.value.some(upload => !upload.sent
   && !props.peers.some(peer => peer.peerId === upload.peerId)))
 const canSubmitMultiple = computed(() => !loading.value && !preparing.value && !missingPeer.value
-  && sentCount.value < uploads.value.length && uploads.value.every(upload => !!upload.image && !upload.error))
+  && sentCount.value < uploads.value.length
+  && uploads.value.every(upload => !!upload.image && !upload.error))
 
 function routesFor(id: string) {
   if (!id) return []
@@ -364,7 +365,7 @@ async function submitMultiple() {
       if (!props.peers.some(peer => peer.peerId === upload.peerId)) {
         throw new Error(`Peer ${upload.peerId} is no longer available`)
       }
-      await putPeerImage(props.networkId, upload.peerId, upload.imageId, upload.image)
+      await putNetworkImage(props.networkId, upload.peerId, upload.imageId, upload.image)
       upload.sent = true
     }
     useToast().add({
@@ -383,7 +384,7 @@ async function submit() {
   if (!canSubmit.value || reading.value || loading.value) return
   loading.value = true
   try {
-    await putPeerImage(props.networkId, peerId.value, imageId.value, image.value)
+    await putNetworkImage(props.networkId, peerId.value, imageId.value, image.value)
     useToast().add({
       title: 'Image accepted',
       description: 'The peer acknowledged the image; storage may still be in progress.',

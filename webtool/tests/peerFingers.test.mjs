@@ -36,7 +36,8 @@ registerHooks({
   }
 })
 
-const { getPeerFingers, getPeerImages, getPeerImage, putPeerImage } = await import('../app/services/backend/proxy.service.ts')
+const { getPeerFingers, getPeerImages, getPeerImage } = await import('../app/services/backend/proxy.service.ts')
+const { putNetworkImage, validateNetwork } = await import('../app/services/backend/network.service.ts')
 const { usePeerImages } = await import('../app/composables/usePeerImages.ts')
 const { readPngAsBase64 } = await import('../app/utils/png.ts')
 const { default: ImageModal } = await import('../app/components/Network/ImageModal.vue')
@@ -236,26 +237,42 @@ test('keeps per-peer image lists across selections and ignores stale responses',
   assert.equal(pending[5].options.signal.aborted, true)
 })
 
-test('sends a put image message and requires an acknowledgement', async (t) => {
-  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json({
-    ...envelope, code: 0, content: {}
-  }))
-  await putPeerImage('network', 'peer-a', 'image-0.png', 'iVBORw0KGgo=')
+test('uploads images through the TestSuite network API', async (t) => {
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json(
+    { accepted: true },
+    { status: 202 }
+  ))
+  await putNetworkImage('network', 'peer-a', 'image-0.png', 'iVBORw0KGgo=')
   const [url, options] = fetchMock.mock.calls[0].arguments
-  assert.equal(url, '/proxy/message')
+  assert.equal(url, '/testsuite/networks/network/images')
+  assert.equal(options.method, 'POST')
   assert.deepEqual(JSON.parse(options.body), {
-    sender: { network_id: 'network', peer_id: 'Webtool' },
-    receiver: { network_id: 'network', peer_id: 'peer-a' },
-    code: 7,
-    content: { image_id: 'image-0.png', image: 'iVBORw0KGgo=' }
+    peer_id: 'peer-a',
+    image_id: 'image-0.png',
+    image: 'iVBORw0KGgo='
   })
 
-  fetchMock.mock.mockImplementation(async () => Response.json({ ...envelope, code: 9, content: {} }))
-  await assert.rejects(putPeerImage('network', 'peer-a', 'image-0.png', 'abc'), /code/)
-  fetchMock.mock.mockImplementation(async () => Response.json({
-    ...envelope, code: -1, content: { message: 'image rejected' }
-  }))
-  await assert.rejects(putPeerImage('network', 'peer-a', 'image-0.png', 'abc'), /image rejected/)
+  fetchMock.mock.mockImplementation(async () => Response.json(
+    { detail: 'image rejected' },
+    { status: 502 }
+  ))
+  await assert.rejects(
+    putNetworkImage('network', 'peer-a', 'image-0.png', 'abc'),
+    /image rejected/
+  )
+})
+
+test('manually validates the network through the TestSuite API', async (t) => {
+  const result = {
+    valid: false,
+    errors: ['finger table of peer-a is wrong', 'image list of peer-a is wrong'],
+    message: 'network is not valid (1 peer(s) wrong)'
+  }
+  const fetchMock = t.mock.method(globalThis, 'fetch', async () => Response.json(result))
+  assert.deepEqual(await validateNetwork('network one'), result)
+  const [url, options] = fetchMock.mock.calls[0].arguments
+  assert.equal(url, '/testsuite/networks/network%20one/validate')
+  assert.equal(options.method, 'POST')
 })
 
 test('encodes PNG files without the data URL prefix and rejects invalid files', async (t) => {
@@ -396,21 +413,19 @@ test('multi upload assigns peers, sends sequentially and resumes after a failure
     { imageId: 'second.png', hash: hash('second.png'), peerId: 'peer-b', peerHash: hash('peer-b') }
   ])
   assert.equal(modal.canSubmitMultiple.value, true)
-  const respond = (index, peer, code, content = {}) => pending[index].resolve(Response.json({
-    sender: { network_id: 'network', peer_id: peer },
-    receiver: envelope.receiver,
-    code,
-    content
-  }))
+  const respond = (index, status, detail) => pending[index].resolve(Response.json(
+    detail ? { detail } : { accepted: true },
+    { status }
+  ))
   const firstAttempt = modal.submitMultiple()
   assert.equal(pending.length, 1)
-  assert.equal(JSON.parse(pending[0].options.body).content.image_id, 'first.png')
-  respond(0, 'peer-a', 0)
+  assert.equal(JSON.parse(pending[0].options.body).image_id, 'first.png')
+  respond(0, 202)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(modal.sentCount.value, 1)
   assert.equal(pending.length, 2)
-  assert.equal(JSON.parse(pending[1].options.body).receiver.peer_id, 'peer-b')
-  respond(1, 'peer-b', -1, { message: 'rejected' })
+  assert.equal(JSON.parse(pending[1].options.body).peer_id, 'peer-b')
+  respond(1, 502, 'rejected')
   await firstAttempt
   assert.match(modal.uploadError.value, /second.png.*rejected/)
   assert.equal(modal.sentCount.value, 1)
@@ -423,8 +438,8 @@ test('multi upload assigns peers, sends sequentially and resumes after a failure
   assert.equal(modal.sentCount.value, 1)
   assert.equal(modal.uploads.value[1].peerId, 'peer-b')
   const retry = modal.submitMultiple()
-  assert.equal(JSON.parse(pending[2].options.body).content.image_id, 'second.png')
-  respond(2, 'peer-b', 0)
+  assert.equal(JSON.parse(pending[2].options.body).image_id, 'second.png')
+  respond(2, 202)
   await retry
   assert.equal(modal.sentCount.value, 2)
   assert.equal(modal.canSubmitMultiple.value, false)

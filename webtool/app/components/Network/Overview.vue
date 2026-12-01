@@ -7,6 +7,12 @@
           Network <span class="font-mono">{{ networkId }}</span>
         </div>
         <div class="flex-1 flex justify-end gap-2">
+          <UButton
+            label="Validate"
+            :loading="validating"
+            :disabled="validating"
+            @click="validateCurrentNetwork"
+          />
           <NetworkImageModal
             :network-id="networkId"
             :peers="peers"
@@ -20,6 +26,26 @@
         </div>
       </div>
       <USeparator class="my-2" />
+      <div
+        v-if="validation"
+        class="mb-2 rounded-md p-3 text-sm"
+        :class="validation.valid ? 'bg-success/10 text-success' : 'bg-error/10 text-error'"
+      >
+        <div class="font-semibold">
+          {{ validation.message }}
+        </div>
+        <ul
+          v-if="validation.errors.length"
+          class="mt-1 list-disc pl-5"
+        >
+          <li
+            v-for="(error, index) in validation.errors"
+            :key="index"
+          >
+            {{ error }}
+          </li>
+        </ul>
+      </div>
       <NetworkPreview
         :peers="peers"
         :highlight="selectedPeer"
@@ -70,8 +96,8 @@
 <script setup lang="ts">
 import { getPeerFingers, subscribeToNetworkEvents } from '~~/app/services/backend/proxy.service'
 import { activeOrchestrator } from '~~/app/services/backend/orchestrator.service'
-import { getNetwork } from '~~/app/services/backend/network.service'
-import type { NetworkEvent } from '~~/shared/network'
+import { getNetwork, validateNetwork } from '~~/app/services/backend/network.service'
+import type { NetworkEvent, NetworkValidation } from '~~/shared/network'
 
 const props = defineProps<{
   networkId: string
@@ -80,6 +106,8 @@ const emit = defineEmits<{ empty: [] }>()
 
 const settings = useSettingsStore()
 const networkEvents = shallowRef<NetworkEvent[]>([])
+const validation = ref<NetworkValidation | null>(null)
+const validating = ref(false)
 const selectedPeer = ref<string | null>(null)
 const fingers = ref<string[]>([])
 const peerImages = usePeerImages(toRef(() => props.networkId), selectedPeer)
@@ -97,11 +125,26 @@ const visibleEvents = computed(() => {
 })
 const busy = ref<'leave' | 'kill' | null>(null)
 
-watch(() => [props.networkId, useGroupStore().activeGroup?.id], async ([networkId, groupId]) => {
-  replicationFactor.value = 1
-  if (!groupId) return
+async function validateCurrentNetwork() {
+  if (validating.value) return
+  validating.value = true
   try {
-    const network = await getNetwork(groupId, networkId)
+    validation.value = await validateNetwork(props.networkId)
+  } catch (error) {
+    useToast().add({
+      title: 'Network validation failed',
+      description: error instanceof Error ? error.message : String(error),
+      color: 'error'
+    })
+  } finally {
+    validating.value = false
+  }
+}
+
+watch(() => props.networkId, async (networkId) => {
+  replicationFactor.value = 1
+  try {
+    const network = await getNetwork(networkId)
     replicationFactor.value = network?.replicationFactor ?? 1
   } catch (error) {
     console.error('Failed to load network settings:', error)

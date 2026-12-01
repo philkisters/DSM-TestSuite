@@ -1,5 +1,5 @@
 import { type NetworkEvent, NetworkEventApiSchema, type NetworkStat, NetworkStatApiSchema } from '~~/shared/network'
-import { AckMessageSchema, ErrorMessageSchema, GetFingersRequestSchema, GetFingersResponseSchema, ListImagesRequestSchema, ListImagesResponseSchema, MessageCode, MessageSchema, PutImageMessageSchema, RequestImageSchema, type Message } from '~~/shared/protocol'
+import { ErrorMessageSchema, GetFingersRequestSchema, GetFingersResponseSchema, ListImagesRequestSchema, ListImagesResponseSchema, MessageCode, MessageSchema, PutImageMessageSchema, RequestImageSchema, type Message } from '~~/shared/protocol'
 
 async function sendPeerMessage(request: Message, description: string, signal?: AbortSignal): Promise<Message> {
   const response = await fetch('/proxy/message', {
@@ -58,18 +58,7 @@ export async function getPeerImage(networkId: string, peerId: string, imageId: s
   return image.image
 }
 
-export async function putPeerImage(networkId: string, peerId: string, imageId: string, image: string): Promise<void> {
-  const request = PutImageMessageSchema.parse({
-    sender: { network_id: networkId, peer_id: 'Webtool' },
-    receiver: { network_id: networkId, peer_id: peerId },
-    code: MessageCode.PUT_IMAGE,
-    content: { image_id: imageId, image }
-  })
-  const message = await sendPeerMessage(request, 'put image')
-  AckMessageSchema.parse(message)
-}
-
-export async function   getNetworks(): Promise<NetworkStat[]> {
+export async function getNetworks(): Promise<NetworkStat[]> {
   const response = await fetch('/proxy/networks')
   const data = await response.json()
   return NetworkStatApiSchema.parse(data) as NetworkStat[]
@@ -107,8 +96,7 @@ export function subscribeToNetworkEvents(
       if (parsed.success) {
         buffer.push(parsed.data)
         flushTimer ??= setTimeout(flush, settings.eventBatchIntervalMs)
-      }
-      else console.error('Invalid network event', parsed.error)
+      } else console.error('Invalid network event', parsed.error)
     }
     ws.onclose = () => {
       if (!closed) retryTimer = setTimeout(connect, 3000)

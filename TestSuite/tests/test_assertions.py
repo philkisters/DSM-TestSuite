@@ -34,7 +34,7 @@ def test_image_distribution_requires_exact_membership(expected, actual):
     )
 
     with pytest.raises(AssertionFailed, match="image list.*wrong"):
-        asyncio.run(_check_images(ctx, "peer", expected))
+        asyncio.run(_check_images(ctx.proxy, "peer", expected))
 
 
 def test_image_distribution_does_not_depend_on_list_order():
@@ -50,7 +50,7 @@ def test_image_distribution_does_not_depend_on_list_order():
         model=ChordModel(),
     )
 
-    asyncio.run(_check_images(ctx, "peer", ["image-1", "image-2"]))
+    asyncio.run(_check_images(ctx.proxy, "peer", ["image-1", "image-2"]))
 
 
 def test_valid_network_requests_image_lists_from_every_peer():

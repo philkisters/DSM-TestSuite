@@ -56,6 +56,13 @@ export const NetworkStatSchema = z.object({
 
 export type NetworkStat = z.infer<typeof NetworkStatSchema>
 
+export const NetworkValidationApiSchema = z.object({
+  valid: z.boolean(),
+  errors: z.array(z.string()),
+  message: z.string()
+})
+export type NetworkValidation = z.infer<typeof NetworkValidationApiSchema>
+
 export const NetworkPeerEventApiSchema = z.object({
   type: z.enum(['peer_registered', 'peer_updated', 'peer_unregistered']),
   ts: wireDate,

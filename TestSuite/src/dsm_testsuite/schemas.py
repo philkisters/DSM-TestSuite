@@ -109,6 +109,18 @@ class NetworkCreate(BaseModel):
             raise ValueError("replication_factor requires orchestrator version v2")
 
 
+class NetworkImagePut(BaseModel):
+    peer_id: str = Field(min_length=1)
+    image_id: str = Field(min_length=1)
+    image: str = Field(min_length=1)
+
+
+class NetworkValidation(BaseModel):
+    valid: bool
+    errors: list[str]
+    message: str
+
+
 class Challenge(BaseModel):
     """core.challenges"""
 

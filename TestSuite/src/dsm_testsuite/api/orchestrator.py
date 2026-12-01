@@ -3,7 +3,7 @@ from typing import Any, Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Request, Response
 
-from .helper import get_engine
+from .helper import get_engine, get_network_model_store
 from ..clients import ORCHESTRATOR_PORT
 from ..db import get_network, list_groups
 
@@ -40,6 +40,19 @@ async def forward_to_orchestrator(
             )
     except httpx.HTTPError as exc:
         raise HTTPException(502, f"Orchestrator of group {group_id} unreachable: {exc!r}")
+
+    peer_id = body.get("peer_id")
+    if upstream.is_success and network is not None and isinstance(peer_id, str):
+        model = get_network_model_store(request).get_or_create(
+            network.network_id,
+            network.replication_factor,
+        )
+        if action == "join":
+            model.join(peer_id)
+        elif action == "leave":
+            model.leave(peer_id)
+        elif action == "kill":
+            model.stop(peer_id)
 
     return Response(
         content=upstream.content,

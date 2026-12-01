@@ -84,6 +84,12 @@ Confirm to send the images sequentially and track acknowledgements in the
 progress bar. If an upload fails, retry resumes at the failed image.
 The selected files appear as a list, and the modal scrolls for large selections.
 
+Network actions and image uploads go through the TestSuite so its Chord model
+stays aligned with the manual network. Use **Validate** in the network view to
+check neighbors, finger tables, and image placement against that model; the
+result lists each peer's discrepancies. Validation requires peers to have been
+joined and images uploaded through the TestSuite since it last started.
+
 ## Hash checker
 
 The hash checker defaults to one hash. Set the replication factor to show a hash

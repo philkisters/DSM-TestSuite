@@ -257,7 +257,15 @@ class ProxyClient:
 
     async def send_put_image_message(self, peer_name: str, image: str) -> Message:
         image_base64 = _load_image_as_base64(image)
-        content = {"image": image_base64, "image_id": image}
+        return await self.send_put_image_content(peer_name, image, image_base64)
+
+    async def send_put_image_content(
+        self,
+        peer_name: str,
+        image_id: str,
+        image: str,
+    ) -> Message:
+        content: dict[str, str | int] = {"image": image, "image_id": image_id}
         if self.protocol_version is PeerProtocolVersion.V4:
             content["replication"] = -1
 
